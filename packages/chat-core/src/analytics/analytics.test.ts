@@ -41,9 +41,9 @@ function assertOnlyCatalog(batch: TrackItem[]) {
 }
 
 describe('the event catalog', () => {
-  it('is the plan\'s 22 events, in snake_case, with no free-text property', () => {
+  it('is the plan\'s 23 events, in snake_case, with no free-text property', () => {
     expect(Object.keys(ANALYTICS_EVENTS)).toEqual([
-      'download_clicked', 'checkout_started', 'code_link_opened',
+      'download_clicked', 'checkout_started', 'code_link_opened', 'x_link_submitted',
       'app_first_open', 'signed_up', 'onboarding_completed', 'bot_created', 'first_task_done',
       'task_finished', 'usage_daily', 'feature_used', 'computer_use_task', 'workflow_run', 'channel_connected', 'app_connected',
       'trial_started', 'subscription_active', 'plan_changed', 'cancel_requested', 'subscription_ended', 'payment_failed',
@@ -53,7 +53,7 @@ describe('the event catalog', () => {
       expect(event).toMatch(/^[a-z][a-z_]*$/);
       for (const [key, kind] of Object.entries(props)) {
         expect(key).toMatch(/^[a-z][a-z_]*$/);
-        expect(['bool', 'count', 'seconds', 'usd', 'version', 'slug', 'model', 'domain', 'path', 'tag'].includes(kind as string) || Array.isArray(kind), `${event}.${key}`).toBe(true);
+        expect(['bool', 'count', 'seconds', 'usd', 'version', 'slug', 'model', 'domain', 'path', 'tag', 'x_link'].includes(kind as string) || Array.isArray(kind), `${event}.${key}`).toBe(true);
       }
     }
   });
@@ -90,6 +90,20 @@ describe('the event catalog', () => {
     expect(cleanEvent('usage_daily', { model: 'my model has spaces' })).toEqual({});
     expect(cleanEvent('subscription_active', { plan: 'pro', interval: 'year', mrr: 16.666, provider: 'dodo' })).toEqual({ plan: 'pro', interval: 'year', mrr: 16.67, provider: 'dodo' });
     expect(cleanEvent('trial_started', { provider: 'stripe' })).toEqual({});
+  });
+
+  it('keeps an X link as https://x.com/ and its path, and nothing else', () => {
+    const link = (v: unknown) => cleanEvent('x_link_submitted', { link: v })?.link;
+    expect(link('https://x.com/appubot/status/1869000000000000001?s=46&t=AbC123')).toBe('https://x.com/appubot/status/1869000000000000001');
+    expect(link('twitter.com/AppuBot/status/42/')).toBe('https://x.com/AppuBot/status/42');
+    expect(link('  https://www.twitter.com/appubot#replies ')).toBe('https://x.com/appubot');
+    expect(link('http://mobile.x.com/i/status/42')).toBe('https://x.com/i/status/42');
+    expect(link('https://x.com')).toBe('https://x.com');
+    for (const bad of [
+      'https://google.com/abc', 'https://x.com.evil.co/a', 'https://notx.com/a', 'javascript:alert(1)', 'ftp://x.com/a', 'https://ann:pw@x.com/a',
+      'https://x.com:8443/a', 'https://x.com/ann%40example.com', 'https://x.com/a b', `https://x.com/${'a'.repeat(121)}`, '', 42, null,
+    ]) expect(link(bad), String(bad)).toBeUndefined();
+    expect(cleanEvent('x_link_submitted', { link: 'https://x.com/appubot', text: 'hi' })).toEqual({ link: 'https://x.com/appubot' });
   });
 
   it('keeps only the account traits the backend may set', () => {
