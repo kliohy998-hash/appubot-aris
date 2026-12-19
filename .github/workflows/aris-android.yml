@@ -1,0 +1,50 @@
+name: Build Aris Android APK
+
+# Builds the Aris Android adaptation (apps/android-aris) and keeps the APK as a
+# run artifact. This is a separate, declared adaptation of AppuBot for Android;
+# it does not build or replace the desktop app, and it never publishes anywhere:
+# the artifact on this run's page is the delivery. Test builds are debug-signed
+# for sideloading only.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [aris-android]
+    paths:
+      - "apps/android-aris/**"
+      - ".github/workflows/aris-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Aris APK (arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install arm64 cross compiler and zip tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu zip unzip
+
+      - name: Build the Aris APK
+        run: bash apps/android-aris/build-apk.sh
+
+      - name: Upload the APK and its validation log
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aris-1.0.0-arm64.apk
+          path: |
+            apps/android-aris/out/Aris-1.0.0-arm64.apk
+            apps/android-aris/build/validation.txt
+          if-no-files-found: error
