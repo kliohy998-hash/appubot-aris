@@ -7,17 +7,15 @@
  *
  * Kinds: a fixed list of words, `bool`, `count` (a whole number from 0), `seconds`, `usd`, `version` (1.2.3 or a
  * date version), `slug` (a short lower-case id from our own catalogues: an app, a plan), `model` (an AI model's id),
- * `domain` (a referrer's site, host only), `path` (a public page path on the site), `tag` (a short UTM value),
- * `x_link` (a public link on X, as https://x.com/ and its path: a twitter.com or mobile address becomes x.com, and the
- * query and hash, where X puts the sharer's tracking id, are dropped) and `email` (an email address: the backend's
- * profile `email` trait only, never an event's property).
+ * `domain` (a referrer's site, host only), `path` (a public page path on the site), `tag` (a short UTM value) and
+ * `email` (an email address: the backend's profile `email` trait only, never an event's property).
  *
  * Who sends what, so nothing is counted twice: the site its own visitors' clicks; the apps what the person does and
  * what their bots do on that device (with the daily rollups `usage_daily` and `feature_used`); the backend alone
  * everything about money (`provider` on each), from the payment providers' signed webhooks.
  */
 
-export type PropKind = 'bool' | 'count' | 'seconds' | 'usd' | 'version' | 'slug' | 'model' | 'domain' | 'path' | 'tag' | 'x_link' | 'email' | readonly string[];
+export type PropKind = 'bool' | 'count' | 'seconds' | 'usd' | 'version' | 'slug' | 'model' | 'domain' | 'path' | 'tag' | 'email' | readonly string[];
 
 /** where an event comes from (Databuddy's `source` on every event) */
 export const ANALYTICS_APPS = ['desktop', 'phone', 'site', 'web', 'backend', 'cloud'] as const;
@@ -66,8 +64,6 @@ export const ANALYTICS_EVENTS = {
   download_clicked: { platform: DOWNLOAD_PLATFORMS },
   checkout_started: { plan: 'slug', interval: PLAN_INTERVALS, source: CHECKOUT_SOURCES },
   code_link_opened: { valid: 'bool' },
-  /** appu.bot/free: the link of the X post a visitor came from, pasted to open the site */
-  x_link_submitted: { link: 'x_link' },
 
   // activation (apps)
   app_first_open: { platform: ANALYTICS_PLATFORMS, version: 'version' },
@@ -159,20 +155,6 @@ const PATH = /^\/[a-z0-9/_.-]{0,100}$/;
 const TAG = /^[\w .:+-]{1,60}$/;
 const EMAIL = /@/;
 const EMAIL_ADDRESS = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
-const X_HOSTS = ['x.com', 'twitter.com', 'mobile.x.com', 'mobile.twitter.com'];
-const X_PATH = /^\/[A-Za-z0-9_/]{0,120}$/;
-
-/** a link on X as `https://x.com/<path>`, with or without its scheme, else undefined */
-function xLink(value: string): string | undefined {
-  const raw = value.trim();
-  if (!raw || /\s/.test(raw)) return undefined;
-  let url: URL;
-  try { url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`); } catch { return undefined; }
-  if (url.username || url.password || url.port) return undefined;
-  if (!X_HOSTS.includes(url.hostname.toLowerCase().replace(/^www\./, ''))) return undefined;
-  const path = url.pathname.replace(/\/+$/, '') || '/';
-  return X_PATH.test(path) ? `https://x.com${path === '/' ? '' : path}` : undefined;
-}
 
 /** `value` as `kind` allows it, else undefined */
 export function cleanValue(kind: PropKind, value: unknown): string | number | boolean | undefined {
@@ -201,7 +183,6 @@ export function cleanValue(kind: PropKind, value: unknown): string | number | bo
       return PATH.test(path) ? path : undefined;
     }
     case 'tag': return typeof value === 'string' && TAG.test(value) && !EMAIL.test(value) ? value : undefined;
-    case 'x_link': return typeof value === 'string' ? xLink(value) : undefined;
     case 'email': {
       if (typeof value !== 'string') return undefined;
       const email = value.trim().toLowerCase();
