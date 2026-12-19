@@ -50,6 +50,13 @@ export interface ErrorItem {
  * whose first finished task was sent.
  */
 export type AnalyticsKey = 'id' | 'account' | 'group' | 'opened' | 'daily' | 'first_task';
+
+/**
+ * Where the web app (appu.bot/app) keeps each key in its browser's localStorage. The site shares that origin and
+ * reads `account` to identify its own tracker as the signed-in person.
+ */
+export const webAnalyticsKey = (k: AnalyticsKey): string => `appubot:analytics:${k}`;
+
 export interface AnalyticsStorage {
   get(key: AnalyticsKey): string | null | undefined;
   set(key: AnalyticsKey, value: string): void;
@@ -165,11 +172,13 @@ export class AnalyticsClient {
 
   /**
    * Signed in: the account id becomes the profile on every event from here on (linked to this install's anonymous
-   * id), and `group` the paying account (a team member's team; else their own). `traits` go on the profile.
+   * id), and `group` the paying account (a team member's team; else their own). `traits` go on the profile. Another
+   * account signing in where one was starts a new anonymous id first, as a sign-out does.
    */
   identify(accountId: string, o: { group?: string | null; traits?: ProfileTraits } = {}): void {
     if (!ACCOUNT_ID.test(accountId)) return;
     const was = this.profileId;
+    if (was && was !== accountId) this.newVisitor();
     this.o.storage.set('account', accountId);
     this.setGroup(o.group === undefined ? accountId : o.group);
     const traits = cleanProfileTraits(o.traits as Record<string, unknown> | undefined);
@@ -194,11 +203,18 @@ export class AnalyticsClient {
     else this.o.storage.remove('group');
   }
 
-  /** signed out: events are this install's own again */
+  /**
+   * Signed out: events are anonymous again, under a new anonymous id when someone was signed in, so the next person
+   * on this device is never linked to the last one.
+   */
   signOut(): void {
+    if (this.profileId) this.newVisitor();
     this.o.storage.remove('account');
     this.o.storage.remove('group');
   }
+
+  /** the next event starts a new anonymous id */
+  private newVisitor(): void { this.o.storage.remove('id'); }
 
   private readDaily(): Daily {
     try {

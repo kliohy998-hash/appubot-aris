@@ -3,7 +3,7 @@ import {
   ACCOUNT_TRAITS, ANALYTICS_EVENTS, AnalyticsClient, MONEY_EVENTS, PROFILE_TRAITS, SERVER_PROFILE_TRAITS, type AnalyticsKey,
   type AnalyticsStorage, type TrackItem, analyticsAgent, cleanAccountTraits, cleanEvent, cleanProfileTraits, cleanServerProfileTraits,
   cleanValue, errorReport, firstTouch, firstTouchFromMetadata, firstTouchMetadata, scrubFilename, scrubMessage, visitIdsFromMetadata,
-  visitIdsMetadata,
+  visitIdsMetadata, webAnalyticsKey,
 } from './index';
 
 const memory = (): AnalyticsStorage & { data: Map<AnalyticsKey, string> } => {
@@ -187,14 +187,37 @@ describe('the client', () => {
     const identifies = sent.filter((s) => s.url.includes('/identify?'));
     expect(identifies.map((s) => s.url)).toEqual(['https://basket.test/identify?client_id=cid_test', 'https://basket.test/identify?client_id=cid_test']);
     expect(identifies[0]!.body).toMatchObject({ profileId: 'acc_1', anonymousId: anon, traits: { heard_from: 'youtube' } });
-    expect(identifies[1]!.body).toMatchObject({ profileId: 'acc_2', anonymousId: anon });
+    const second = (identifies[1]!.body as { anonymousId: string }).anonymousId;
+    expect(identifies[1]!.body).toMatchObject({ profileId: 'acc_2' });
     const all = events();
+    const third = all[3]!.anonymousId;
+    expect(new Set([anon, second, third]).size).toBe(3);
     expect(all.map((e) => [e.name, e.profileId ?? null, e.properties.group_account ?? null, e.anonymousId])).toEqual([
       ['bot_created', null, null, anon],
       ['channel_connected', 'acc_1', 'acc_1', anon],
-      ['app_connected', 'acc_2', 'acc_team', anon],
-      ['bot_created', null, null, anon],
+      ['app_connected', 'acc_2', 'acc_team', second],
+      ['bot_created', null, null, third],
     ]);
+  });
+
+  it('keeps the anonymous id through sign-ins of one account and sign-outs with no one signed in', () => {
+    const { client } = rig();
+    const anon = client.anonymousId;
+    client.signOut();
+    client.identify('acc_1');
+    client.identify('acc_1', { group: 'acc_team' });
+    expect(client.anonymousId).toBe(anon);
+    client.signOut();
+    const next = client.anonymousId;
+    expect(next).not.toBe(anon);
+    client.signOut();
+    expect(client.anonymousId).toBe(next);
+    expect(client.profileId).toBeNull();
+  });
+
+  it('names the web app\'s localStorage keys, which the site reads for the signed-in account', () => {
+    expect(webAnalyticsKey('account')).toBe('appubot:analytics:account');
+    expect(webAnalyticsKey('id')).toBe('appubot:analytics:id');
   });
 
   it('keeps events through a failed send', async () => {
