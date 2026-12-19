@@ -68,7 +68,7 @@ public class Bot {
     };
 
     public static int presetIndexOf(String providerId) {
-        for (int i = 0; i PRESET_IDS.length; i++) {
+        for (int i = 0; i < PRESET_IDS.length; i++) {
             if (PRESET_IDS[i].equals(providerId)) return i;
         }
         return -1;
